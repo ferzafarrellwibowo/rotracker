@@ -36,6 +36,14 @@ yarn-error.log*
 # documentation / markdown
 *.md
 
+# AI / agent files
+CLAUDE.md
+AGENTS.md
+GEMINI.md
+.claude/
+.cursor/
+.gemini/
+
 # python
 __pycache__/
 *.py[cod]

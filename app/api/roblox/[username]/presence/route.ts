@@ -73,7 +73,8 @@ export async function GET(
     };
 
     return NextResponse.json(parsedPresence);
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Failed to fetch presence";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

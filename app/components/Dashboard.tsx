@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import type { RobloxProfileData } from "@/app/types";
+import type { RobloxProfileData, BadgeTimelineData } from "@/app/types";
 import { LineChart, Line, XAxis, ResponsiveContainer, CartesianGrid, YAxis } from 'recharts';
 
 // ─── Sub-components ───────────────────────────────────────
@@ -137,13 +137,21 @@ function StatBlock({
 
 // ─── Main Dashboard ───────────────────────────────────────
 
+interface ConnectionItem {
+  id: number;
+  name: string;
+  displayName: string;
+  avatarUrl: string;
+}
+
 interface DashboardProps {
   data: RobloxProfileData;
 }
 
 export default function Dashboard({ data }: DashboardProps) {
-  const [scannedAt, setScannedAt] = useState<string>("");
-  const [timelineData, setTimelineData] = useState<any[] | null>(data.badges?.timeline || null);
+  const [nowTimestamp] = useState<number>(() => Date.now());
+  const scannedAt = new Date(nowTimestamp).toISOString().replace("T", " ").slice(0, 19);
+  const [timelineData, setTimelineData] = useState<BadgeTimelineData[] | null>(data.badges?.timeline || null);
   const [isTimelineLoading, setIsTimelineLoading] = useState(false);
   const [timelineError, setTimelineError] = useState<string | null>(null);
   const [isGroupsModalOpen, setIsGroupsModalOpen] = useState(false);
@@ -169,7 +177,7 @@ export default function Dashboard({ data }: DashboardProps) {
   };
 
   const [activeConnectionType, setActiveConnectionType] = useState<"friends" | "followers" | "following" | null>(null);
-  const [connectionsData, setConnectionsData] = useState<any[]>([]);
+  const [connectionsData, setConnectionsData] = useState<ConnectionItem[]>([]);
   const [isConnectionsLoading, setIsConnectionsLoading] = useState(false);
   const [connectionsError, setConnectionsError] = useState<string | null>(null);
 
@@ -213,16 +221,12 @@ export default function Dashboard({ data }: DashboardProps) {
         return;
       }
       setTimelineData(result.timeline);
-    } catch (err: any) {
-      setTimelineError(err.message || "Failed to load timeline");
+    } catch (err: unknown) {
+      setTimelineError(err instanceof Error ? err.message : "Failed to load timeline");
     } finally {
       setIsTimelineLoading(false);
     }
   };
-
-  useEffect(() => {
-    setScannedAt(new Date().toISOString().replace("T", " ").slice(0, 19));
-  }, []);
 
   const filteredGroups = data.groups.details?.filter(g => 
     g.name.toLowerCase().includes(groupSearchQuery.toLowerCase())
@@ -249,8 +253,8 @@ export default function Dashboard({ data }: DashboardProps) {
     : (data.badges?.total ?? 0);
   const { ticks: yAxisTicks, max: yAxisMax } = calculateYAxisTicks(timelineMax);
   
-  const joinTimestamp = data.joinDate ? new Date(data.joinDate).getTime() : Date.now() - 365 * 24 * 60 * 60 * 1000;
-  const currentTimestamp = Date.now();
+  const joinTimestamp = data.joinDate ? new Date(data.joinDate).getTime() : nowTimestamp - 365 * 24 * 60 * 60 * 1000;
+  const currentTimestamp = nowTimestamp;
   const xAxisDomain = [joinTimestamp, currentTimestamp];
   
   const xAxisTicks = [];
@@ -314,9 +318,8 @@ export default function Dashboard({ data }: DashboardProps) {
                 title={localPresence?.lastLocation || (localPresence?.isOnline ? "Online" : "Offline")}
               ></span>
             </div>
-            <div className="mt-1 text-xs tabular-nums text-fg-muted">
-              ID:{data.userId} · Scanned{" "}
-              {scannedAt ? `${scannedAt} UTC` : "..."}
+            <div className="mt-1 text-xs tabular-nums text-fg-muted" suppressHydrationWarning>
+              ID:{data.userId} · Scanned {scannedAt} UTC
             </div>
             {localPresence?.userPresenceType === 2 && localPresence.lastLocation && (
               <div className="mt-2 max-w-[200px] truncate text-xs text-success sm:max-w-[350px]">
@@ -693,9 +696,9 @@ export default function Dashboard({ data }: DashboardProps) {
                         dataKey="count" 
                         stroke="none" 
                         strokeWidth={0}
-                        dot={(props: any) => {
+                        dot={(props: { cx?: number; cy?: number; payload?: BadgeTimelineData }) => {
                           const { cx, cy, payload } = props;
-                          if (payload.isFarming) {
+                          if (payload?.isFarming) {
                             return <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={3} fill="rgba(239, 138, 138, 0.6)" stroke="none" />;
                           }
                           return <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={2} fill="rgba(138, 196, 255, 0.55)" stroke="none" />;

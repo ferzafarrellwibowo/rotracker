@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import sharp from "sharp";
+import { after } from "next/server";
 import {
   InteractionType,
   InteractionResponseType,
@@ -12,6 +13,7 @@ import { GET as getRobloxPresence } from "@/app/api/roblox/[username]/presence/r
 import type { RobloxProfileData, BadgeTimelineData } from "@/app/types";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 // Discord Components V2 type ids
 const C = {
@@ -531,9 +533,28 @@ export async function POST(req: Request) {
   if (interaction.type === InteractionType.MESSAGE_COMPONENT) {
     const customId: string | undefined = interaction.data?.custom_id;
     if (customId?.startsWith("detail_")) {
+      const targetId = customId.split("_")[2];
+      const cached = targetId ? profileCache.get(targetId.toLowerCase()) : undefined;
+      if (cached && Date.now() - cached.timestamp < 10 * 60 * 1000) {
+        return Response.json({
+          type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+          data: await handleDetailButton(customId),
+        });
+      }
+
+      after(async () => {
+        const patchUrl = `https://discord.com/api/v10/webhooks/${interaction.application_id}/${interaction.token}/messages/@original`;
+        const data = await handleDetailButton(customId);
+        await fetch(patchUrl, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+        }).catch(console.error);
+      });
+
       return Response.json({
-        type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
-        data: await handleDetailButton(customId),
+        type: InteractionResponseType.DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE,
+        data: { flags: FLAG_EPHEMERAL },
       });
     }
   }
@@ -550,7 +571,7 @@ export async function POST(req: Request) {
       });
     }
 
-    processLookup(interaction.application_id, interaction.token, usernameOption.trim());
+    after(() => processLookup(interaction.application_id, interaction.token, usernameOption.trim()));
     return Response.json({ type: InteractionResponseType.DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE });
   }
 

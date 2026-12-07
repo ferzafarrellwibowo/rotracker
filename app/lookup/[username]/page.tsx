@@ -1,22 +1,19 @@
 import type { RobloxProfileData, APIErrorResponse } from "@/app/types";
 import Dashboard from "@/app/components/Dashboard";
-import { headers } from "next/headers";
+import { GET as getRobloxProfile } from "@/app/api/roblox/[username]/route";
 import Link from "next/link";
 import Image from "next/image";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 async function fetchProfile(
   username: string
 ): Promise<{ data: RobloxProfileData | null; error: string | null }> {
   try {
-    const headersList = await headers();
-    const host = headersList.get("host") ?? "localhost:3000";
-    const protocol = headersList.get("x-forwarded-proto") ?? "http";
-    const baseUrl = `${protocol}://${host}`;
-
-    const res = await fetch(
-      `${baseUrl}/api/roblox/${encodeURIComponent(username)}`,
-      { cache: "no-store" }
-    );
+    const res = await getRobloxProfile(new Request("http://localhost"), {
+      params: Promise.resolve({ username }),
+    });
 
     if (!res.ok) {
       const body = (await res.json().catch(() => null)) as APIErrorResponse | null;

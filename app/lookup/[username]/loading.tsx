@@ -20,7 +20,6 @@ export default function Loading() {
       {/* Loading Content */}
       <main className="bg-grid flex flex-1 flex-col items-center justify-center px-4 py-12">
         <div className="card flex w-full max-w-md flex-col items-center p-8" role="status" aria-live="polite">
-          <div className="mb-6 h-10 w-10 animate-spin rounded-full border-2 border-border border-t-accent"></div>
           <h2 className="mb-3 text-sm font-medium uppercase tracking-[0.08em] text-fg">
             Scanning Target...
           </h2>

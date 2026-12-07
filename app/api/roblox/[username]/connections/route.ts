@@ -44,21 +44,22 @@ export async function GET(
       const res = await fetch(`https://friends.roblox.com/v1/users/${userId}/friends`, { headers, next: { revalidate: 300 } });
       if (res.ok) {
         const data = await res.json();
-        ids = (data.data || []).map((u: any) => u.id);
+        ids = (data.data || []).map((u: { id: number }) => u.id);
       }
     } else {
       const endpoint = type === "followers" ? "followers" : "followings";
       const res = await fetch(`https://friends.roblox.com/v1/users/${userId}/${endpoint}?limit=100&sortOrder=Desc`, { headers, next: { revalidate: 300 } });
       if (res.ok) {
         const data = await res.json();
-        ids = (data.data || []).map((u: any) => u.id);
+        ids = (data.data || []).map((u: { id: number }) => u.id);
       } else {
         console.error(`Failed to fetch ${type}:`, await res.text());
       }
     }
 
     // Filter out ghost accounts (deleted/banned accounts typically have ID -1 or 0)
-    ids = ids.filter(id => id > 0);
+    // and cap at 100 to respect Roblox batch API limits
+    ids = ids.filter(id => id > 0).slice(0, 100);
 
     if (ids.length === 0) {
       return NextResponse.json({ data: [] });
@@ -72,10 +73,10 @@ export async function GET(
       next: { revalidate: 3600 },
     });
     
-    let usersMap: Record<number, { name: string, displayName: string }> = {};
+    const usersMap: Record<number, { name: string; displayName: string }> = {};
     if (usersRes.ok) {
       const usersData = await usersRes.json();
-      (usersData.data || []).forEach((u: any) => {
+      (usersData.data || []).forEach((u: { id: number; name: string; displayName: string }) => {
         usersMap[u.id] = { name: u.name, displayName: u.displayName };
       });
     }
@@ -85,10 +86,10 @@ export async function GET(
     const avatarUrl = `https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=${ids.join(",")}&size=150x150&format=Png&isCircular=false`;
     const avatarRes = await fetch(avatarUrl, { next: { revalidate: 3600 } });
     
-    let avatarsMap: Record<number, string> = {};
+    const avatarsMap: Record<number, string> = {};
     if (avatarRes.ok) {
       const avatarData = await avatarRes.json();
-      (avatarData.data || []).forEach((a: any) => {
+      (avatarData.data || []).forEach((a: { targetId: number; imageUrl: string }) => {
         avatarsMap[a.targetId] = a.imageUrl;
       });
     }
@@ -102,8 +103,9 @@ export async function GET(
     }));
 
     return NextResponse.json({ data: result });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Connections API Error:", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    const message = error instanceof Error ? error.message : "Failed to fetch connections";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

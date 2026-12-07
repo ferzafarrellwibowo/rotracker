@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { BadgeTimelineData } from "@/app/types";
 
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
 /**
  * Badge timeline API route.
  * Supports:
@@ -28,6 +31,9 @@ async function fetchTimelineOpenCloud(userId: number, apiKey: string) {
     return { canViewInventory: false, timeline: [], total: 0 };
   }
 
+  const MAX_PAGES = 100;
+  let pagesFetched = 0;
+
   do {
     const pageUrl: string =
       `${OPEN_CLOUD_BASE}/users/${userId}/inventory-items?filter=badges=true&maxPageSize=100` +
@@ -39,7 +45,9 @@ async function fetchTimelineOpenCloud(userId: number, apiKey: string) {
     });
 
     let retryAfter = 3000;
-    while (res.status === 429) {
+    let retries = 0;
+    while (res.status === 429 && retries < 3) {
+      retries++;
       await sleep(retryAfter);
       res = await fetch(pageUrl, {
         headers: { "x-api-key": apiKey },
@@ -63,7 +71,8 @@ async function fetchTimelineOpenCloud(userId: number, apiKey: string) {
     }
 
     pageToken = data.nextPageToken || null;
-  } while (pageToken);
+    pagesFetched++;
+  } while (pageToken && pagesFetched < MAX_PAGES);
 
   timestamps.sort((a, b) => a - b);
 
@@ -121,7 +130,7 @@ export async function GET(
     }
 
     return NextResponse.json(
-      { error: "API Key Open Cloud belum dikonfigurasi di .env.local" },
+      { error: "Roblox Open Cloud API key is not configured on the server" },
       { status: 401 },
     );
   } catch (error) {

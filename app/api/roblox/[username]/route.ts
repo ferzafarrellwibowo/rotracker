@@ -1,4 +1,6 @@
-import type { RobloxProfileData, BadgeTimelineData, AvatarItem, AvatarValue, BannedFriendsData, BotAnalysis } from "../../../types";
+import type { RobloxProfileData, BadgeTimelineData, AvatarValue, BannedFriendsData, BotAnalysis } from "../../../types";
+
+export const maxDuration = 60;
 
 // ─── Helpers ───────────────────────────────────────────────
 
@@ -251,23 +253,21 @@ function computeSuspicionScore(
   }
 
   // Factor 3.5: Suspicious Groups (Exploits, Scams, Condos)
-  const suspiciousKeywords = [
-    "condo", "scented", "con", "bypassed", "bypass", "rule34",
-    "exploit", "executor", "script hub", "hack", "injector",
-    "synapse x", "krnl", "fluxus", "arceus", "arceus x", "delta executor", "evon", "jjsploit", "sirhurt", "script-ware", "hoho hub",
-    "free robux", "robux generator", "free generator", "roblox scam"
+  const suspiciousPatterns = [
+    /\bcondo\b/i, /\bscented\b/i, /\bscented\s*con\b/i, /\bbypassed\b/i, /\bbypass\b/i, /\brule34\b/i,
+    /\bexploit\b/i, /\bexecutor\b/i, /\bscript\s*hub\b/i, /\bhack\b/i, /\binjector\b/i,
+    /\bsynapse\s*x\b/i, /\bkrnl\b/i, /\bfluxus\b/i, /\barceus(?:\s*x)?\b/i, /\bdelta\s*executor\b/i,
+    /\bevon\b/i, /\bjjsploit\b/i, /\bsirhurt\b/i, /\bscript-ware\b/i, /\bhoho\s*hub\b/i,
+    /\bfree\s*robux\b/i, /\brobux\s*generator\b/i, /\bfree\s*generator\b/i, /\broblox\s*scam\b/i,
   ];
   let suspiciousGroups = 0;
   const flaggedGroupNames: string[] = [];
 
   groupsList.forEach((g) => {
-    const groupNameLower = g.group.name.toLowerCase();
-    for (const keyword of suspiciousKeywords) {
-      if (groupNameLower.includes(keyword)) {
-        suspiciousGroups++;
-        flaggedGroupNames.push(g.group.name);
-        break;
-      }
+    const groupName = g.group.name;
+    if (suspiciousPatterns.some((pattern) => pattern.test(groupName))) {
+      suspiciousGroups++;
+      flaggedGroupNames.push(groupName);
     }
   });
 
@@ -445,7 +445,14 @@ export async function GET(
     safeFetch<RobloxGroupsResponse>(
       `https://groups.roblox.com/v1/users/${userId}/groups/roles`,
     ),
-    safeFetch<any>(`https://presence.roblox.com/v1/presence/users`, {
+    safeFetch<{
+      userPresences?: {
+        userPresenceType?: number;
+        lastLocation?: string;
+        placeId?: number | null;
+        gameId?: string | null;
+      }[];
+    }>(`https://presence.roblox.com/v1/presence/users`, {
       method: "POST",
       headers: authHeaders,
       body: JSON.stringify({ userIds: [userId] }),
@@ -479,7 +486,7 @@ export async function GET(
     } else if (invRes.ok) {
       inventoryData = await invRes.json();
     }
-  } catch (err) {
+  } catch {
     // ignore
   }
 
@@ -542,7 +549,7 @@ export async function GET(
   const baseRankPercentage =
     groupsTotal > 0 ? (baseRankCount / groupsTotal) * 100 : 0;
 
-  const groupsDetails = groupsList.map((g: any) => ({
+  const groupsDetails = groupsList.map((g) => ({
     id: g.group?.id,
     name: g.group?.name,
     rank: g.role?.rank,
@@ -570,7 +577,7 @@ export async function GET(
 
   let playerBadgesCount: number | undefined = undefined;
   let isPlayerBadgesLimited = false;
-  let badgeTimelineData: BadgeTimelineData[] | undefined = undefined;
+  const badgeTimelineData: BadgeTimelineData[] | undefined = undefined;
 
   const openCloudKey =
     process.env.ROBLOX_OPEN_CLOUD_API_KEY || process.env.ROBLOX_API_KEY;
@@ -618,7 +625,7 @@ export async function GET(
   let selfCreatedGamepassesCount = 0;
   let selfCreatedGamepassesValue = 0;
   try {
-    let allGames: any[] = [];
+    let allGames: { id: number }[] = [];
     let nextPageCursor: string | null = "";
 
     while (nextPageCursor !== null) {
@@ -646,7 +653,7 @@ export async function GET(
       const chunkSize = 5;
       for (let i = 0; i < allGames.length; i += chunkSize) {
         const chunk = allGames.slice(i, i + chunkSize);
-        const chunkPromises = chunk.map(async (game: any) => {
+        const chunkPromises = chunk.map(async (game) => {
           try {
             const passesRes = await fetch(
               `https://apis.roblox.com/game-passes/v1/universes/${game.id}/game-passes?limit=100`,
@@ -664,12 +671,12 @@ export async function GET(
                   p < passesData.gamePasses.length;
                   p += passChunkSize
                 ) {
-                  const pChunk = passesData.gamePasses.slice(
+                  const pChunk: { id: number }[] = passesData.gamePasses.slice(
                     p,
                     p + passChunkSize,
                   );
                   await Promise.allSettled(
-                    pChunk.map(async (pass: any) => {
+                    pChunk.map(async (pass) => {
                       try {
                         const priceRes = await fetch(
                           `https://apis.roblox.com/game-passes/v1/game-passes/${pass.id}/product-info`,
@@ -682,13 +689,13 @@ export async function GET(
                               priceData.PriceInRobux;
                           }
                         }
-                      } catch (e) {}
+                      } catch {}
                     }),
                   );
                 }
               }
             }
-          } catch (err) {
+          } catch {
             // ignore
           }
         });
@@ -708,7 +715,7 @@ export async function GET(
   const avatarItemsData =
     avatarItemsResult.status === "fulfilled" ? avatarItemsResult.value : null;
 
-  let avatarValueResult: AvatarValue = {
+  const avatarValueResult: AvatarValue = {
     items: [],
     totalValue: 0,
     limitedCount: 0,
@@ -775,7 +782,7 @@ export async function GET(
   const friendsListData =
     friendsListResult.status === "fulfilled" ? friendsListResult.value : null;
 
-  let bannedFriendsResult: BannedFriendsData = {
+  const bannedFriendsResult: BannedFriendsData = {
     totalFriends: friendsCount,
     bannedCount: 0,
     bannedPercentage: 0,
@@ -784,7 +791,8 @@ export async function GET(
   if (friendsListData?.data && friendsListData.data.length > 0) {
     const friendIds = friendsListData.data
       .filter((f) => f.id > 0)
-      .map((f) => f.id);
+      .map((f) => f.id)
+      .slice(0, 100);
 
     if (friendIds.length > 0) {
       const [allUsersResult, activeUsersResult] = await Promise.allSettled([
@@ -921,7 +929,7 @@ export async function GET(
         }
       }
     }
-  } catch (err) {
+  } catch {
     // Ignore candidate lookup errors
   }
 
@@ -956,7 +964,7 @@ export async function GET(
         }
       }
     }
-  } catch (err) {
+  } catch {
     // Ignore search errors
   }
 
