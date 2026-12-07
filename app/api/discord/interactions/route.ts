@@ -1,6 +1,5 @@
 import fs from "fs";
 import path from "path";
-import sharp from "sharp";
 import { after } from "next/server";
 import {
   InteractionType,
@@ -174,16 +173,22 @@ async function generateBadgeChartPng(
     }
     const chartPng = Buffer.from(await res.arrayBuffer());
 
-    const meta = await sharp(chartPng).metadata();
-    const imgW = meta.width ?? width * 2;
-    const watermark = loadWatermarkSvg(Math.round(imgW * 0.45));
-    if (!watermark) return chartPng;
+    try {
+      const { default: sharp } = await import("sharp");
+      const meta = await sharp(chartPng).metadata();
+      const imgW = meta.width ?? width * 2;
+      const watermark = loadWatermarkSvg(Math.round(imgW * 0.45));
+      if (!watermark) return chartPng;
 
-    const watermarkPng = await sharp(watermark).png().toBuffer();
-    return await sharp(chartPng)
-      .composite([{ input: watermarkPng, gravity: "center" }])
-      .png()
-      .toBuffer();
+      const watermarkPng = await sharp(watermark).png().toBuffer();
+      return await sharp(chartPng)
+        .composite([{ input: watermarkPng, gravity: "center" }])
+        .png()
+        .toBuffer();
+    } catch (sharpErr) {
+      console.error("Watermark overlay skipped (sharp error):", sharpErr);
+      return chartPng;
+    }
   } catch (err) {
     console.error("Chart generation error:", err);
     return null;
